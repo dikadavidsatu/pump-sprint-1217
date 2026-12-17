@@ -26,7 +26,6 @@
 
 import { runBot, type Batch, type BotState, type OrderInput } from './vendor/makefun-bot.ts';
 
-const SOL = 1_000_000_000n;
 const FEE_KEEP = 0.9875; // 1 - (95 + 30) bps curve fees, approximately
 
 // Tier 1: repeat creator, fast exit.
@@ -234,8 +233,12 @@ function onBatch(state: BotState, batch: Batch): OrderInput[] {
     const hasTokens = held !== undefined && held.token_amount > 0n;
     let inFlight = false;
     for (const o of sent.values()) if (o.mint === mint) inFlight = true;
-    if (!hasTokens && !inFlight && pos.committed <= 0) positions.delete(mint);
-    else if (!hasTokens && !inFlight && coins.get(mint)?.complete) positions.delete(mint);
+    // A filled exit leaves committed > 0 behind; exiting (or a completion
+    // close, or a rejected buy that released its commitment) with no tokens
+    // and nothing in flight means the position is over.
+    if (!hasTokens && !inFlight && (pos.exiting || pos.committed <= 0 || coins.get(mint)?.complete)) {
+      positions.delete(mint);
+    }
   }
 
   // --- exits and dip adds on held positions --------------------------------
